@@ -2,14 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { registrarUsuario as registroBackend } from "../../services/authService";
 
 export default function RegistroPage() {
   const [nombre, setNombre] = useState("");
   const [correo, setCorreo] = useState("");
   const [contrasena, setContrasena] = useState("");
   const [confirmar, setConfirmar] = useState("");
+  const [guardando, setGuardando] = useState(false);
 
-  function registrarUsuario(e: React.FormEvent<HTMLFormElement>) {
+  async function registrarUsuario(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     if (!nombre.trim() || !correo.trim() || !contrasena || !confirmar) {
@@ -32,28 +34,23 @@ export default function RegistroPage() {
       return;
     }
 
-    const usuarios = JSON.parse(localStorage.getItem("usuarios") || "[]");
+    setGuardando(true);
 
-    const existe = usuarios.some(
-      (usuario: { correo: string }) => usuario.correo === correo
-    );
+    try {
+      await registroBackend(
+        nombre.trim(),
+        correo.trim().toLowerCase(),
+        contrasena
+      );
 
-    if (existe) {
-      alert("Este correo ya está registrado");
-      return;
+      alert("Usuario registrado correctamente");
+      window.location.href = "/login";
+    } catch (error) {
+      console.error(error);
+      alert("No se pudo registrar el usuario. Verifica tus datos.");
+    } finally {
+      setGuardando(false);
     }
-
-    const nuevoUsuario = {
-      nombre,
-      correo,
-    };
-
-    usuarios.push(nuevoUsuario);
-
-    localStorage.setItem("usuarios", JSON.stringify(usuarios));
-
-    alert("Usuario registrado correctamente");
-    window.location.href = "/login";
   }
 
   return (
@@ -136,8 +133,12 @@ export default function RegistroPage() {
               />
             </div>
 
-            <button type="submit" className="btn btn-warning w-100">
-              Registrarse
+            <button
+              type="submit"
+              className="btn btn-warning w-100"
+              disabled={guardando}
+            >
+              {guardando ? "Registrando..." : "Registrarse"}
             </button>
           </form>
 

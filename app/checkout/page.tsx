@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { guardarCliente } from "../../services/clienteService";
+import { obtenerSesionGuardada } from "../../components/session";
 
 type ProductoCarrito = {
   id: number;
@@ -11,29 +14,51 @@ type ProductoCarrito = {
 };
 
 export default function CheckoutPage() {
+  const router = useRouter();
+
   const [nombre, setNombre] = useState("");
   const [correo, setCorreo] = useState("");
   const [telefono, setTelefono] = useState("");
   const [direccion, setDireccion] = useState("");
+  const [comuna, setComuna] = useState("");
+  const [guardando, setGuardando] = useState(false);
   const [carrito, setCarrito] = useState<ProductoCarrito[]>([]);
 
   useEffect(() => {
+    const sesion = obtenerSesionGuardada();
+
+    if (!sesion) {
+      router.replace("/login");
+      return;
+    }
+
+    const usuario = JSON.parse(sesion);
+
+    setNombre(usuario.nombre);
+    setCorreo(usuario.correo);
+
     const guardados = localStorage.getItem("carrito");
 
     if (guardados) {
       setCarrito(JSON.parse(guardados));
     }
-  }, []);
+  }, [router]);
 
   const total = carrito.reduce(
     (suma, producto) => suma + producto.precio * producto.cantidad,
     0
   );
 
-  function confirmarCompra(e: React.FormEvent<HTMLFormElement>) {
+  async function confirmarCompra(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
-    if (!nombre.trim() || !correo.trim() || !telefono.trim() || !direccion.trim()) {
+    if (
+      !nombre.trim() ||
+      !correo.trim() ||
+      !telefono.trim() ||
+      !direccion.trim() ||
+      !comuna.trim()
+    ) {
       alert("Debes completar todos los campos");
       return;
     }
@@ -43,41 +68,36 @@ export default function CheckoutPage() {
       return;
     }
 
-    const guardadosCarrito = localStorage.getItem("carrito");
-    const productos = guardadosCarrito
-      ? JSON.parse(guardadosCarrito)
-      : [];
-
-    if (productos.length === 0) {
+    if (carrito.length === 0) {
       alert("Tu carrito está vacío");
       return;
     }
 
-    const pedido = {
-      nombre,
-      correo,
-      telefono,
-      direccion,
-      productos,
-      fecha: new Date().toLocaleString("es-CL"),
-      estado: "Pendiente",
-    };
+    setGuardando(true);
 
-    const guardados = localStorage.getItem("pedidos");
-    const pedidos = guardados ? JSON.parse(guardados) : [];
+    try {
+      const cliente = await guardarCliente({
+        nombreCompleto: nombre.trim(),
+        email: correo.trim().toLowerCase(),
+        telefono: telefono.trim(),
+        comuna: comuna.trim(),
+      });
 
-    pedidos.push(pedido);
+      sessionStorage.setItem(
+        "datosEvento",
+        JSON.stringify({
+          idCliente: cliente.idCliente,
+          direccion: direccion.trim(),
+          comuna: comuna.trim(),
+        })
+      );
 
-    localStorage.setItem("pedidos", JSON.stringify(pedidos));
-    localStorage.removeItem("carrito");
-
-    setCarrito([]);
-    setNombre("");
-    setCorreo("");
-    setTelefono("");
-    setDireccion("");
-
-    alert("¡Compra realizada correctamente!");
+      router.push("/checkout/evento");
+    } catch {
+      alert("No se pudieron guardar los datos del cliente.");
+    } finally {
+      setGuardando(false);
+    }
   }
 
   return (
@@ -85,7 +105,7 @@ export default function CheckoutPage() {
       <h1 className="fw-bold mb-3">Finalizar compra</h1>
 
       <p className="text-secondary mb-4">
-        Completa tus datos para confirmar tu pedido.
+        Completa tus datos para preparar tu solicitud.
       </p>
 
       <div className="row g-4">
@@ -102,6 +122,7 @@ export default function CheckoutPage() {
               <label htmlFor="nombre" className="form-label">
                 Nombre completo
               </label>
+
               <input
                 id="nombre"
                 type="text"
@@ -115,12 +136,13 @@ export default function CheckoutPage() {
               <label htmlFor="correo" className="form-label">
                 Correo electrónico
               </label>
+
               <input
                 id="correo"
                 type="email"
                 className="form-control"
                 value={correo}
-                onChange={(e) => setCorreo(e.target.value)}
+                readOnly
               />
             </div>
 
@@ -128,6 +150,7 @@ export default function CheckoutPage() {
               <label htmlFor="telefono" className="form-label">
                 Teléfono
               </label>
+
               <input
                 id="telefono"
                 type="tel"
@@ -137,10 +160,11 @@ export default function CheckoutPage() {
               />
             </div>
 
-            <div className="mb-4">
+            <div className="mb-3">
               <label htmlFor="direccion" className="form-label">
                 Dirección
               </label>
+
               <input
                 id="direccion"
                 type="text"
@@ -150,12 +174,26 @@ export default function CheckoutPage() {
               />
             </div>
 
+            <div className="mb-4">
+              <label htmlFor="comuna" className="form-label">
+                Comuna
+              </label>
+
+              <input
+                id="comuna"
+                type="text"
+                className="form-control"
+                value={comuna}
+                onChange={(e) => setComuna(e.target.value)}
+              />
+            </div>
+
             <button
               type="submit"
               className="btn btn-warning"
-              disabled={carrito.length === 0}
+              disabled={carrito.length === 0 || guardando}
             >
-              Confirmar compra
+              {guardando ? "Guardando..." : "Continuar"}
             </button>
           </form>
         </div>

@@ -4,14 +4,11 @@ import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import BotonCarrito from "../../../components/BotonCarrito";
-import { productos as productosIniciales } from "../../../data/productos";
-
-type Producto = {
-  id: number;
-  nombre: string;
-  descripcion: string;
-  precio: number;
-};
+import {
+  obtenerProducto,
+  Producto,
+} from "../../../services/catalogoService";
+import { tokenValido } from "../../../components/session";
 
 export default function ProductoDetallePage() {
   return (
@@ -33,27 +30,51 @@ function ProductoDetalle() {
 
   const [producto, setProducto] = useState<Producto | null>(null);
   const [cargado, setCargado] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    const guardados = localStorage.getItem("productos");
+    async function cargarProducto() {
+      setCargado(false);
+      setError("");
+      setProducto(null);
 
-    const productos: Producto[] =
-      guardados !== null
-        ? JSON.parse(guardados)
-        : productosIniciales;
+      if (!tokenValido()) {
+        setError("Debes iniciar sesión para consultar el producto.");
+        setCargado(true);
+        return;
+      }
 
-    const encontrado = productos.find(
-      (producto) => producto.id === id
-    );
+      try {
+        const datos = await obtenerProducto(id);
+        setProducto(datos);
+      } catch {
+        setError("No se pudo consultar el producto.");
+      } finally {
+        setCargado(true);
+      }
+    }
 
-    setProducto(encontrado || null);
-    setCargado(true);
+    cargarProducto();
   }, [id]);
 
   if (!cargado) {
     return (
       <main className="container py-5">
         <p>Cargando producto...</p>
+      </main>
+    );
+  }
+
+  if (error) {
+    return (
+      <main className="container py-5">
+        <div className="alert alert-warning text-center">
+          <p>{error}</p>
+
+          <Link href="/productos" className="btn btn-dark">
+            Volver a productos
+          </Link>
+        </div>
       </main>
     );
   }

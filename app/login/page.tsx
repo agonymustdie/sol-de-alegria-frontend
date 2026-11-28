@@ -5,36 +5,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { guardarSesion } from "../../components/session";
 
-type Usuario = {
-  nombre: string;
-  correo: string;
-  rol?: "admin" | "usuario";
-};
+import { iniciarSesion as loginBackend } from "../../services/authService";
 
 export default function LoginPage() {
   const router = useRouter();
   const [correo, setCorreo] = useState("");
   const [contrasena, setContrasena] = useState("");
 
-  function iniciarSesion(e: React.FormEvent<HTMLFormElement>) {
+  async function iniciarSesion(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     if (!correo.trim() || !contrasena) {
       alert("Debes completar todos los campos");
-      return;
-    }
-
-    const correoNormalizado = correo.trim().toLowerCase();
-
-    if (correoNormalizado.endsWith("@admin.com")) {
-      const administrador: Usuario = {
-        nombre: "Administrador",
-        correo: correoNormalizado,
-        rol: "admin",
-      };
-
-      guardarSesion(administrador);
-      router.replace("/admin");
       return;
     }
 
@@ -43,23 +25,26 @@ export default function LoginPage() {
       return;
     }
 
-    const usuarios: Usuario[] = JSON.parse(
-      localStorage.getItem("usuarios") || "[]"
-    );
+    try {
+      const respuesta = await loginBackend(
+        correo.trim().toLowerCase(),
+        contrasena
+      );
 
-    const usuario = usuarios.find(
-      (usuario) => usuario.correo === correo
-    );
+      localStorage.setItem("token", respuesta.token);
 
-    if (!usuario) {
-      alert("No existe un usuario registrado con este correo");
-      return;
+      guardarSesion({
+        nombre: respuesta.rol === "ADMIN"
+          ? "Administrador"
+          : respuesta.correo.split("@")[0],
+        correo: respuesta.correo,
+        rol: respuesta.rol === "ADMIN" ? "admin" : "usuario",
+      });
+
+      router.replace(respuesta.rol === "ADMIN" ? "/admin" : "/");
+    } catch {
+      alert("No se pudo iniciar sesión. Verifica tus credenciales.");
     }
-
-    guardarSesion({ ...usuario, rol: "usuario" });
-
-    alert("Sesión de demostración iniciada");
-    router.replace("/");
   }
 
   return (

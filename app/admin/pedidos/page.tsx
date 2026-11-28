@@ -2,227 +2,441 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-
-type ProductoPedido = {
-  id: number;
-  nombre: string;
-  precio: number;
-  cantidad: number;
-};
-
-type Pedido = {
-  nombre: string;
-  correo: string;
-  telefono: string;
-  direccion: string;
-  productos: ProductoPedido[];
-  fecha: string;
-  estado?: string;
-};
+import {
+  Evento,
+  listarEventos,
+  actualizarEvento,
+} from "../../../services/eventoService";
+import {
+  Cotizacion,
+  listarCotizaciones,
+  crearCotizacion,
+} from "../../../services/cotizacionService";
 
 export default function AdminPedidosPage() {
-  const [pedidos, setPedidos] = useState<Pedido[]>([]);
+  const [eventos, setEventos] = useState<Evento[]>([]);
+  const [cotizaciones, setCotizaciones] = useState<Cotizacion[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState("");
+
+  const [eventoSeleccionado, setEventoSeleccionado] =
+    useState<Evento | null>(null);
+
+  const [subtotal, setSubtotal] = useState("");
+  const [traslado, setTraslado] = useState("0");
+  const [personal, setPersonal] = useState("0");
+  const [descuento, setDescuento] = useState("0");
+  const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
-    const guardados = localStorage.getItem("pedidos");
+    async function cargarDatos() {
+      try {
+        const [datosEventos, datosCotizaciones] = await Promise.all([
+          listarEventos(),
+          listarCotizaciones(),
+        ]);
 
-    if (guardados) {
-      setPedidos(JSON.parse(guardados));
+        setEventos(datosEventos);
+        setCotizaciones(datosCotizaciones);
+      } catch {
+        setError("No se pudieron cargar los eventos y cotizaciones.");
+      } finally {
+        setCargando(false);
+      }
     }
+
+    cargarDatos();
   }, []);
 
-  function cambiarEstado(index: number, nuevoEstado: string) {
-    const actualizados = pedidos.map((pedido, i) => {
-      if (i === index) {
-        return {
-          ...pedido,
-          estado: nuevoEstado,
-        };
-      }
+  async function cambiarEstado(evento: Evento, nuevoEstado: string) {
+    try {
+      const actualizado = await actualizarEvento(evento.idEvento, {
+        ...evento,
+        estadoEvento: nuevoEstado,
+      });
 
-      return pedido;
-    });
+      setEventos((anteriores) =>
+        anteriores.map((item) =>
+          item.idEvento === evento.idEvento ? actualizado : item
+        )
+      );
 
-    setPedidos(actualizados);
-    localStorage.setItem("pedidos", JSON.stringify(actualizados));
+      alert("Estado actualizado correctamente");
+    } catch {
+      alert("No se pudo actualizar el estado");
+    }
+  }
+
+  function abrirCotizacion(evento: Evento) {
+    setEventoSeleccionado(evento);
+    setSubtotal("");
+    setTraslado("0");
+    setPersonal("0");
+    setDescuento("0");
+  }
+
+  const total =
+    Number(subtotal) +
+    Number(traslado) +
+    Number(personal) -
+    Number(descuento);
+
+  async function generarCotizacion(
+    e: React.FormEvent<HTMLFormElement>
+  ) {
+    e.preventDefault();
+
+    if (!eventoSeleccionado || !subtotal.trim()) {
+      alert("Debes completar los campos obligatorios");
+      return;
+    }
+
+    const valores = [
+      Number(subtotal),
+      Number(traslado),
+      Number(personal),
+      Number(descuento),
+    ];
+
+    if (
+      valores.some(
+        (valor) => !Number.isInteger(valor) || valor < 0
+      ) ||
+      total < 0
+    ) {
+      alert("Los montos ingresados no son válidos");
+      return;
+    }
+
+    setGuardando(true);
+
+    try {
+      const nueva = await crearCotizacion({
+        idEvento: eventoSeleccionado.idEvento,
+        idCliente: eventoSeleccionado.idCliente,
+        subtotal: Number(subtotal),
+        costoTraslado: Number(traslado),
+        costoPersonal: Number(personal),
+        descuento: Number(descuento),
+        estadoCotizacion: "PENDIENTE",
+      });
+
+      setCotizaciones((anteriores) => [
+        ...anteriores,
+        nueva,
+      ]);
+
+      setEventoSeleccionado(null);
+
+      alert("Cotización generada correctamente");
+    } catch {
+      alert("No se pudo generar la cotización");
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  if (cargando) {
+    return (
+      <main className="container py-5">
+        <p>Cargando eventos...</p>
+      </main>
+    );
   }
 
   return (
     <main className="container py-5">
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-        <div>
-          <h1 className="fw-bold mb-2">
-            Administración de pedidos
-          </h1>
-        </div>
+        <h1 className="fw-bold mb-2">
+          Administración de eventos
+        </h1>
 
         <Link href="/admin" className="btn btn-dark">
           Volver
         </Link>
       </div>
 
+      {error && (
+        <div className="alert alert-danger">
+          {error}
+        </div>
+      )}
+
       <div className="row g-4 mb-4">
-        <div className="col-12 col-md-6">
+        <div className="col-12 col-md-4">
           <div className="card border-0 shadow-sm">
             <div className="card-body p-4">
               <h2 className="fs-6 text-secondary">
-                Total de pedidos
+                Total de eventos
               </h2>
 
               <p className="fs-2 fw-bold mb-0">
-                {pedidos.length}
+                {eventos.length}
               </p>
             </div>
           </div>
         </div>
 
-        <div className="col-12 col-md-6">
+        <div className="col-12 col-md-4">
           <div className="card border-0 shadow-sm">
             <div className="card-body p-4">
               <h2 className="fs-6 text-secondary">
-                Pedidos pendientes
+                Eventos pendientes
               </h2>
 
               <p className="fs-2 fw-bold mb-0">
-                {pedidos.filter(
-                  (pedido) =>
-                    !pedido.estado || pedido.estado === "Pendiente"
-                ).length}
+                {
+                  eventos.filter(
+                    (evento) => evento.estadoEvento === "PENDIENTE"
+                  ).length
+                }
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="col-12 col-md-4">
+          <div className="card border-0 shadow-sm">
+            <div className="card-body p-4">
+              <h2 className="fs-6 text-secondary">
+                Cotizaciones generadas
+              </h2>
+
+              <p className="fs-2 fw-bold mb-0">
+                {cotizaciones.length}
               </p>
             </div>
           </div>
         </div>
       </div>
 
-      {pedidos.length === 0 ? (
+      {eventos.length === 0 && !error && (
         <div className="card border-0 shadow-sm p-4 text-center">
           <p className="text-secondary mb-0">
-            No hay pedidos registrados.
+            No hay eventos registrados.
           </p>
         </div>
-      ) : (
-        <div className="row g-4">
-          {pedidos.map((pedido, index) => (
-            <div key={index} className="col-12">
-              <div className="card border-0 shadow-sm">
-                <div className="card-header bg-dark text-white p-3">
-                  <h2 className="fs-5 mb-0">
-                    Pedido #{index + 1}
-                  </h2>
-                </div>
+      )}
 
-                <div className="card-body p-4">
-                  <div className="row g-4">
-                    <div className="col-12 col-lg-6">
-                      <h3 className="fs-5 fw-bold mb-3">
-                        Datos del cliente
-                      </h3>
+      <div className="row g-4">
+        {eventos.map((evento) => (
+          <div key={evento.idEvento} className="col-12">
+            <div className="card border-0 shadow-sm">
+              <div className="card-header bg-dark text-white p-3">
+                <h2 className="fs-5 mb-0">
+                  Evento #{evento.idEvento}
+                </h2>
+              </div>
 
-                      <p>
-                        <strong>Cliente:</strong> {pedido.nombre}
-                      </p>
+              <div className="card-body p-4">
+                <div className="row g-4">
+                  <div className="col-12 col-lg-6">
+                    <h3 className="fs-5 fw-bold mb-3">
+                      Datos del evento
+                    </h3>
 
-                      <p>
-                        <strong>Correo:</strong> {pedido.correo}
-                      </p>
+                    <p>
+                      <strong>Cliente:</strong> #{evento.idCliente}
+                    </p>
 
-                      <p>
-                        <strong>Teléfono:</strong> {pedido.telefono}
-                      </p>
+                    <p>
+                      <strong>Pack:</strong> #{evento.idPack}
+                    </p>
 
-                      <p>
-                        <strong>Dirección:</strong> {pedido.direccion}
-                      </p>
+                    <p>
+                      <strong>Fecha:</strong> {evento.fechaEvento}
+                    </p>
 
-                      <p>
-                        <strong>Fecha:</strong> {pedido.fecha}
-                      </p>
-                    </div>
+                    <p>
+                      <strong>Hora:</strong> {evento.horaInicio}
+                    </p>
 
-                    <div className="col-12 col-lg-6">
-                      <h3 className="fs-5 fw-bold mb-3">
-                        Estado del pedido
-                      </h3>
+                    <p>
+                      <strong>Duración:</strong> {evento.duracionHoras} horas
+                    </p>
 
-                      <div className="mb-4">
-                        <label
-                          htmlFor={`estado-${index}`}
-                          className="form-label"
+                    <p>
+                      <strong>Dirección:</strong> {evento.direccion}
+                    </p>
+
+                    <p>
+                      <strong>Comuna:</strong> {evento.comuna}
+                    </p>
+
+                    <p>
+                      <strong>Adultos:</strong> {evento.cantidadAdultos}
+                    </p>
+
+                    <p>
+                      <strong>Niños:</strong> {evento.cantidadNinos}
+                    </p>
+                  </div>
+
+                  <div className="col-12 col-lg-6">
+                    <h3 className="fs-5 fw-bold mb-3">
+                      Estado del evento
+                    </h3>
+
+                    <select
+                      className="form-select mb-4"
+                      value={evento.estadoEvento}
+                      onChange={(e) =>
+                        cambiarEstado(evento, e.target.value)
+                      }
+                    >
+                      {Array.from(
+                        new Set([
+                          evento.estadoEvento,
+                          "PENDIENTE",
+                          "CONFIRMADO",
+                          "FINALIZADO",
+                          "CANCELADO",
+                        ])
+                      ).map((estado) => (
+                        <option key={estado} value={estado}>
+                          {estado}
+                        </option>
+                      ))}
+                    </select>
+
+                    <h3 className="fs-5 fw-bold mb-3">
+                      Cotizaciones
+                    </h3>
+
+                    {cotizaciones
+                      .filter(
+                        (cotizacion) =>
+                          cotizacion.idEvento === evento.idEvento
+                      )
+                      .map((cotizacion) => (
+                        <div
+                          key={cotizacion.idCotizacion}
+                          className="border rounded p-3 mb-3"
                         >
-                          Seleccionar estado
-                        </label>
+                          <p>
+                            <strong>Cotización:</strong>{" "}
+                            #{cotizacion.idCotizacion}
+                          </p>
 
-                        <select
-                          id={`estado-${index}`}
-                          className="form-select"
-                          value={pedido.estado || "Pendiente"}
-                          onChange={(e) =>
-                            cambiarEstado(index, e.target.value)
-                          }
-                        >
-                          <option value="Pendiente">
-                            Pendiente
-                          </option>
+                          <p>
+                            <strong>Estado:</strong>{" "}
+                            {cotizacion.estadoCotizacion}
+                          </p>
 
-                          <option value="En preparación">
-                            En preparación
-                          </option>
+                          <p className="fw-bold mb-0">
+                            Total: $
+                            {cotizacion.total.toLocaleString("es-CL")}
+                          </p>
+                        </div>
+                      ))}
 
-                          <option value="Entregado">
-                            Entregado
-                          </option>
-                        </select>
-                      </div>
-
-                      <h3 className="fs-5 fw-bold mb-3">
-                        Productos
-                      </h3>
-
-                      <div className="table-responsive">
-                        <table className="table table-striped align-middle">
-                          <thead className="table-dark">
-                            <tr>
-                              <th>Producto</th>
-                              <th>Cantidad</th>
-                              <th>Precio</th>
-                            </tr>
-                          </thead>
-
-                          <tbody>
-                            {pedido.productos.map((producto) => (
-                              <tr key={producto.id}>
-                                <td>{producto.nombre}</td>
-
-                                <td>{producto.cantidad}</td>
-
-                                <td>
-                                  ${producto.precio.toLocaleString("es-CL")}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-
-                      <p className="fs-5 fw-bold text-end mt-3 mb-0">
-                        Total: $
-                        {pedido.productos
-                          .reduce(
-                            (total, producto) =>
-                              total +
-                              producto.precio * producto.cantidad,
-                            0
-                          )
-                          .toLocaleString("es-CL")}
-                      </p>
-                    </div>
+                    <button
+                      className="btn btn-warning"
+                      onClick={() => abrirCotizacion(evento)}
+                    >
+                      Generar cotización
+                    </button>
                   </div>
                 </div>
+
+                {eventoSeleccionado?.idEvento === evento.idEvento && (
+                  <form
+                    onSubmit={generarCotizacion}
+                    className="border-top mt-4 pt-4"
+                  >
+                    <h3 className="fs-5 fw-bold mb-4">
+                      Nueva cotización
+                    </h3>
+
+                    <div className="row g-3">
+                      <div className="col-12 col-md-6">
+                        <label className="form-label">
+                          Subtotal
+                        </label>
+
+                        <input
+                          type="number"
+                          min="0"
+                          className="form-control"
+                          value={subtotal}
+                          onChange={(e) => setSubtotal(e.target.value)}
+                          required
+                        />
+                      </div>
+
+                      <div className="col-12 col-md-6">
+                        <label className="form-label">
+                          Costo de traslado
+                        </label>
+
+                        <input
+                          type="number"
+                          min="0"
+                          className="form-control"
+                          value={traslado}
+                          onChange={(e) => setTraslado(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="col-12 col-md-6">
+                        <label className="form-label">
+                          Costo de personal
+                        </label>
+
+                        <input
+                          type="number"
+                          min="0"
+                          className="form-control"
+                          value={personal}
+                          onChange={(e) => setPersonal(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="col-12 col-md-6">
+                        <label className="form-label">
+                          Descuento
+                        </label>
+
+                        <input
+                          type="number"
+                          min="0"
+                          className="form-control"
+                          value={descuento}
+                          onChange={(e) => setDescuento(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <p className="fs-5 fw-bold mt-4">
+                      Total: ${total.toLocaleString("es-CL")}
+                    </p>
+
+                    <div className="d-flex gap-2">
+                      <button
+                        type="submit"
+                        className="btn btn-warning"
+                        disabled={guardando}
+                      >
+                        {guardando
+                          ? "Guardando..."
+                          : "Guardar cotización"}
+                      </button>
+
+                      <button
+                        type="button"
+                        className="btn btn-outline-dark"
+                        onClick={() => setEventoSeleccionado(null)}
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
             </div>
-          ))}
-        </div>
-      )}
+          </div>
+        ))}
+      </div>
     </main>
   );
 }

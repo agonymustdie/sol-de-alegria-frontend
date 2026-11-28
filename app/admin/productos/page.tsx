@@ -2,10 +2,16 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { productos as productosIniciales } from "../../../data/productos";
+import {
+  Producto,
+  listarProductos,
+  crearProducto,
+  actualizarProducto,
+  eliminarProducto as eliminarProductoBackend,
+} from "../../../services/catalogoService";
 
 export default function AdminProductosPage() {
-  const [productos, setProductos] = useState(productosIniciales);
+  const [productos, setProductos] = useState<Producto[]>([]);
   const [nombre, setNombre] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [precio, setPrecio] = useState("");
@@ -13,22 +19,21 @@ export default function AdminProductosPage() {
   const [cargado, setCargado] = useState(false);
 
   useEffect(() => {
-    const guardados = localStorage.getItem("productos");
-
-    if (guardados !== null) {
-      setProductos(JSON.parse(guardados));
+    async function cargarProductos() {
+      try {
+        const datos = await listarProductos(false);
+        setProductos(datos);
+      } catch {
+        alert("No se pudieron cargar los productos");
+      } finally {
+        setCargado(true);
+      }
     }
 
-    setCargado(true);
+    cargarProductos();
   }, []);
 
-  useEffect(() => {
-    if (cargado) {
-      localStorage.setItem("productos", JSON.stringify(productos));
-    }
-  }, [productos, cargado]);
-
-  function agregarProducto(e: React.FormEvent<HTMLFormElement>) {
+  async function agregarProducto(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     if (!nombre.trim() || !descripcion.trim() || !precio) {
@@ -36,57 +41,75 @@ export default function AdminProductosPage() {
       return;
     }
 
-    if (Number(precio) <= 0) {
-      alert("El precio debe ser mayor que cero");
+    if (!Number.isInteger(Number(precio)) || Number(precio) <= 0) {
+      alert("El precio debe ser un número entero mayor que cero");
       return;
     }
 
-    if (idEditar !== null) {
-      const actualizados = productos.map((producto) => {
-        if (producto.id === idEditar) {
-          return {
-            ...producto,
-            nombre,
-            descripcion,
-            precio: Number(precio),
-          };
-        }
+    try {
+      if (idEditar !== null) {
+        const existente = productos.find(
+          (producto) => producto.id === idEditar
+        );
 
-        return producto;
-      });
+        const actualizado = await actualizarProducto(idEditar, {
+          nombre: nombre.trim(),
+          descripcion: descripcion.trim(),
+          precio: Number(precio),
+          categoria: existente?.categoria,
+          activo: existente?.activo,
+        });
 
-      setProductos(actualizados);
-      setIdEditar(null);
-      alert("Producto actualizado correctamente");
-    } else {
-      const nuevoProducto = {
-        id: Date.now(),
-        nombre,
-        descripcion,
-        precio: Number(precio),
-      };
+        setProductos((anteriores) =>
+          anteriores.map((producto) =>
+            producto.id === idEditar ? actualizado : producto
+          )
+        );
 
-      setProductos([...productos, nuevoProducto]);
-      alert("Producto agregado correctamente");
+        alert("Producto actualizado correctamente");
+      } else {
+        const nuevoProducto = await crearProducto({
+          nombre: nombre.trim(),
+          descripcion: descripcion.trim(),
+          precio: Number(precio),
+          activo: true,
+        });
+
+        setProductos((anteriores) => [
+          ...anteriores,
+          nuevoProducto,
+        ]);
+
+        alert("Producto agregado correctamente");
+      }
+
+      cancelarEdicion();
+    } catch {
+      alert("No se pudo guardar el producto");
     }
-
-    setNombre("");
-    setDescripcion("");
-    setPrecio("");
   }
 
-  function eliminarProducto(id: number) {
+  async function eliminarProducto(id: number) {
     const confirmar = window.confirm(
       "¿Estás seguro de que deseas eliminar este producto?"
     );
 
-    if (confirmar) {
-      const actualizados = productos.filter(
-        (producto) => producto.id !== id
+    if (!confirmar) return;
+
+    try {
+      await eliminarProductoBackend(id);
+
+      setProductos((anteriores) =>
+        anteriores.filter((producto) => producto.id !== id)
       );
 
-      setProductos(actualizados);
+      if (idEditar === id) {
+        cancelarEdicion();
+      }
+
       alert("Producto eliminado correctamente");
+    } catch {
+      alert("No se pudo eliminar el producto");
     }
   }
 
@@ -108,6 +131,14 @@ export default function AdminProductosPage() {
     setNombre("");
     setDescripcion("");
     setPrecio("");
+  }
+
+  if (!cargado) {
+    return (
+      <main className="container py-5">
+        <p>Cargando productos...</p>
+      </main>
+    );
   }
 
   return (
@@ -147,7 +178,9 @@ export default function AdminProductosPage() {
               </h2>
 
               <span className="badge bg-success">
-                {productos.length > 0 ? "Con productos" : "Sin productos"}
+                {productos.length > 0
+                  ? "Con productos"
+                  : "Sin productos"}
               </span>
             </div>
           </div>
@@ -261,18 +294,16 @@ export default function AdminProductosPage() {
                         </td>
 
                         <td>
-                          <div className="d-flex flex-wrap gap-2">
+                          <div className="d-flex gap-2">
                             <button
-                              type="button"
-                              className="btn btn-warning btn-sm"
+                              className="btn btn-sm btn-warning"
                               onClick={() => editarProducto(producto.id)}
                             >
                               Editar
                             </button>
 
                             <button
-                              type="button"
-                              className="btn btn-outline-danger btn-sm"
+                              className="btn btn-sm btn-danger"
                               onClick={() => eliminarProducto(producto.id)}
                             >
                               Eliminar
@@ -281,15 +312,20 @@ export default function AdminProductosPage() {
                         </td>
                       </tr>
                     ))}
+
+                    {productos.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={4}
+                          className="text-center text-secondary"
+                        >
+                          No hay productos registrados.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
-
-              {productos.length === 0 && (
-                <div className="alert alert-info text-center mt-3">
-                  No hay productos registrados.
-                </div>
-              )}
             </div>
           </div>
         </div>

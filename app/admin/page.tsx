@@ -3,7 +3,7 @@ import Link from "next/link";
 const seccionesAdmin = [
   {
     titulo: "Mensajes",
-    descripcion: "Revisa los mensajes recibidos desde el formulario de contacto.",
+    descripcion: "Revisa los mensajes guardados localmente desde el formulario de contacto.",
     href: "/admin/mensajes",
   },
   {
@@ -12,8 +12,8 @@ const seccionesAdmin = [
     href: "/admin/productos",
   },
   {
-    titulo: "Pedidos",
-    descripcion: "Consulta los pedidos y actualiza su estado.",
+    titulo: "Eventos",
+    descripcion: "Consulta los eventos, actualiza su estado y genera cotizaciones.",
     href: "/admin/pedidos",
   },
 ];
@@ -28,7 +28,7 @@ export default function AdminPage() {
               Panel de administración
             </h1>
             <p className="lead mb-0">
-              Gestiona tu tienda desde un solo lugar.
+              Gestiona tu catálogo, eventos y cotizaciones desde un solo lugar.
             </p>
           </div>
           <div className="col-12 col-lg-4 text-lg-end">
@@ -40,8 +40,6 @@ export default function AdminPage() {
       </section>
 
       <section aria-labelledby="secciones-admin">
-
-
         <div className="row g-4">
           {seccionesAdmin.map((seccion, index) => (
             <div className="col-12 col-md-4" key={seccion.href}>

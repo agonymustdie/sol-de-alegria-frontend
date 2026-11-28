@@ -16,7 +16,28 @@ export function suscribirseASesion(notificar: () => void) {
   };
 }
 
+export function tokenValido() {
+  if (typeof window === "undefined") return false;
+
+  const token = localStorage.getItem("token");
+
+  if (!token) return false;
+
+  try {
+    const contenido = token.split(".")[1];
+    const payload = JSON.parse(
+      atob(contenido.replace(/-/g, "+").replace(/_/g, "/"))
+    );
+
+    return payload.exp * 1000 > Date.now();
+  } catch {
+    return false;
+  }
+}
+
 export function obtenerSesionGuardada() {
+  if (!tokenValido()) return null;
+
   return localStorage.getItem("sesion");
 }
 
@@ -31,5 +52,6 @@ export function guardarSesion(sesion: UsuarioSesion) {
 
 export function cerrarSesionGuardada() {
   localStorage.removeItem("sesion");
+  localStorage.removeItem("token");
   window.dispatchEvent(new Event(eventoSesion));
 }
