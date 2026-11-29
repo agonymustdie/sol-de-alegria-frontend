@@ -11,7 +11,11 @@ import {
   Cotizacion,
   listarCotizaciones,
   crearCotizacion,
+  actualizarCotizacion,
+  eliminarCotizacion,
 } from "../../../services/cotizacionService";
+
+const ESTADOS_COTIZACION = ["PENDIENTE", "ENVIADA", "ACEPTADA", "RECHAZADA"];
 
 export default function AdminPedidosPage() {
   const [eventos, setEventos] = useState<Evento[]>([]);
@@ -64,6 +68,60 @@ export default function AdminPedidosPage() {
       alert("Estado actualizado correctamente");
     } catch {
       alert("No se pudo actualizar el estado");
+    }
+  }
+
+  async function cambiarEstadoCotizacion(
+    cotizacion: Cotizacion,
+    nuevoEstado: string
+  ) {
+    try {
+      const actualizada = await actualizarCotizacion(
+        cotizacion.idCotizacion,
+        {
+          idEvento: cotizacion.idEvento,
+          idCliente: cotizacion.idCliente,
+          subtotal: cotizacion.subtotal,
+          costoTraslado: cotizacion.costoTraslado,
+          costoPersonal: cotizacion.costoPersonal,
+          descuento: cotizacion.descuento,
+          estadoCotizacion: nuevoEstado,
+        }
+      );
+
+      setCotizaciones((anteriores) =>
+        anteriores.map((item) =>
+          item.idCotizacion === cotizacion.idCotizacion
+            ? actualizada
+            : item
+        )
+      );
+
+      alert("Estado de la cotización actualizado");
+    } catch {
+      alert("No se pudo actualizar la cotización");
+    }
+  }
+
+  async function borrarCotizacion(cotizacion: Cotizacion) {
+    if (
+      !confirm(
+        `¿Eliminar la cotización #${cotizacion.idCotizacion}?`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      await eliminarCotizacion(cotizacion.idCotizacion);
+
+      setCotizaciones((anteriores) =>
+        anteriores.filter(
+          (item) => item.idCotizacion !== cotizacion.idCotizacion
+        )
+      );
+    } catch {
+      alert("No se pudo eliminar la cotización");
     }
   }
 
@@ -437,6 +495,85 @@ export default function AdminPedidosPage() {
           </div>
         ))}
       </div>
+
+      <section className="mt-5">
+        <h2 className="fs-3 fw-bold mb-4">
+          Gestión de cotizaciones
+        </h2>
+
+        {cotizaciones.length === 0 ? (
+          <div className="card border-0 shadow-sm p-4 text-center">
+            <p className="text-secondary mb-0">
+              No hay cotizaciones generadas.
+            </p>
+          </div>
+        ) : (
+          <div className="table-responsive shadow-sm rounded">
+            <table className="table table-striped align-middle mb-0">
+              <thead className="table-dark">
+                <tr>
+                  <th>#</th>
+                  <th>Evento</th>
+                  <th>Subtotal</th>
+                  <th>Traslado</th>
+                  <th>Personal</th>
+                  <th>Descuento</th>
+                  <th>Total</th>
+                  <th>Estado</th>
+                  <th></th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {cotizaciones.map((cotizacion) => (
+                  <tr key={cotizacion.idCotizacion}>
+                    <td>#{cotizacion.idCotizacion}</td>
+                    <td>#{cotizacion.idEvento}</td>
+                    <td>${cotizacion.subtotal.toLocaleString("es-CL")}</td>
+                    <td>${cotizacion.costoTraslado.toLocaleString("es-CL")}</td>
+                    <td>${cotizacion.costoPersonal.toLocaleString("es-CL")}</td>
+                    <td>${cotizacion.descuento.toLocaleString("es-CL")}</td>
+                    <td className="fw-bold">
+                      ${cotizacion.total.toLocaleString("es-CL")}
+                    </td>
+                    <td style={{ minWidth: 150 }}>
+                      <select
+                        className="form-select form-select-sm"
+                        value={cotizacion.estadoCotizacion}
+                        onChange={(e) =>
+                          cambiarEstadoCotizacion(
+                            cotizacion,
+                            e.target.value
+                          )
+                        }
+                      >
+                        {Array.from(
+                          new Set([
+                            cotizacion.estadoCotizacion,
+                            ...ESTADOS_COTIZACION,
+                          ])
+                        ).map((estado) => (
+                          <option key={estado} value={estado}>
+                            {estado}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <button
+                        className="btn btn-sm btn-outline-danger"
+                        onClick={() => borrarCotizacion(cotizacion)}
+                      >
+                        Eliminar
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </main>
   );
 }
